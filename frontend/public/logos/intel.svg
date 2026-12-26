@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130" height="48" viewBox="0 0 130 48" role="img" aria-label="INTEL">
+  <style>
+    .t { font: 700 22px Inter, Arial, Helvetica, sans-serif; letter-spacing: 2px; fill: #F5F8FC; }
+  </style>
+  <text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" class="t">INTEL</text>
+</svg>

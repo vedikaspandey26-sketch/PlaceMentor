@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+*.sqlite3
+*.db
+
+# Env
+.env
+.env.local
+
+# Node
+node_modules/
+.next/
+out/
+
+# OS
+.DS_Store
+
+# Logs
+*.log
+
+# Chroma
+chroma_data/
+backend/chroma_data/
+
+# IDE
+.vscode/
+.idea/
