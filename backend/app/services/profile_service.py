@@ -1,55 +1,103 @@
-import json
+import io
 import logging
 import re
 from typing import Any
 from sqlalchemy.orm import Session
 from app.db import models, schemas
+from app.services.llm_service import GeminiUnavailableError, generate_structured
 
 logger = logging.getLogger(__name__)
 
+RESUME_JSON_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "skills": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "education": {"type": "ARRAY", "items": {"type": "OBJECT"}},
+        "projects": {"type": "ARRAY", "items": {"type": "OBJECT"}},
+        "experience": {"type": "ARRAY", "items": {"type": "OBJECT"}},
+        "raw_summary": {"type": "STRING"},
+    },
+    "required": ["skills", "education", "projects", "experience", "raw_summary"],
+}
 
-async def parse_resume(filename: str, content: bytes) -> schemas.ResumeExtract:
-    """
-    Phase 1/2: Basic extraction fallback. Gemini Vision parsing is wired when GEMINI_API_KEY is set.
-    This keeps the endpoint functional without external keys.
-    """
-    text = ""
+RESUME_PROMPT = (
+    "Analyze this resume and extract structured information for a campus placement profile. "
+    "Return a concise list of concrete technical and soft skills (no duplicates), education entries "
+    "with degree/institution/year, projects with name/description/technologies, and experience entries "
+    "with role/company/duration. raw_summary should be a 2-3 sentence professional summary of the candidate. "
+    "Only report information supported by the resume."
+)
+
+COMMON_SKILLS = [
+    "Python", "Java", "C++", "JavaScript", "TypeScript", "React", "Next.js",
+    "Node.js", "SQL", "PostgreSQL", "MongoDB", "Git", "Docker", "AWS",
+    "Data Structures", "Algorithms", "Machine Learning", "FastAPI", "Django",
+    "HTML", "CSS", "Linux", "REST", "GraphQL",
+]
+
+
+def extract_document_text(filename: str, content: bytes) -> str:
+    """Extract readable text from PDF, DOCX, or plain text files."""
+    ext = filename.lower().rsplit(".", 1)[-1]
     try:
-        if filename.lower().endswith(".pdf"):
-            # Lightweight fallback: extract readable ASCII strings from PDF bytes.
-            raw = content.decode("latin-1", errors="ignore")
-            # Pull parenthesized text tokens common in PDFs
-            tokens = re.findall(r"\(([^)]{2,})\)", raw)
-            text = " ".join(tokens)
-            text = re.sub(r"\s+", " ", text).strip()
-        else:
-            text = content.decode("utf-8", errors="ignore")
+        if ext == "pdf":
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(content))
+            return "\n".join((page.extract_text() or "") for page in reader.pages).strip()
+        if ext in ("docx", "doc"):
+            from docx import Document
+
+            doc = Document(io.BytesIO(content))
+            return "\n".join(p.text for p in doc.paragraphs).strip()
+        return content.decode("utf-8", errors="ignore").strip()
     except Exception as e:
-        logger.warning("Resume decode failed: %s", e)
-        text = ""
+        logger.warning("Text extraction failed for %s: %s", filename, e)
+        return ""
 
-    # Heuristic skill extraction
-    common_skills = [
-        "Python", "Java", "C++", "JavaScript", "TypeScript", "React", "Next.js",
-        "Node.js", "SQL", "PostgreSQL", "MongoDB", "Git", "Docker", "AWS",
-        "Data Structures", "Algorithms", "Machine Learning", "FastAPI", "Django",
-        "HTML", "CSS", "Linux", "REST", "GraphQL",
-    ]
-    found = []
-    lower = text.lower()
-    for skill in common_skills:
-        if skill.lower() in lower:
-            found.append(skill)
+
+def _gemini_resume_extract(filename: str, content: bytes, text: str) -> schemas.ResumeExtract:
+    ext = filename.lower().rsplit(".", 1)[-1]
+    if ext == "pdf" and content:
+        # Native PDF document input to Gemini Vision (primary path)
+        parts = [{"inline_data": {"mime_type": "application/pdf", "data": content}}]
+    elif text:
+        parts = [{"text": f"Resume filename: {filename}\n\nResume text:\n{text[:24000]}"}]
+    else:
+        raise GeminiUnavailableError("No readable resume content available for Gemini")
+
+    result = generate_structured(
+        prompt=RESUME_PROMPT,
+        response_schema=RESUME_JSON_SCHEMA,
+        response_model=schemas.ResumeExtract,
+        parts=parts,
+    )
+    result.extraction_method = "gemini"
+    result.warning = ""
+    logger.info("Gemini extracted %d skills from %s", len(result.skills), filename)
+    return result
+
+
+def _heuristic_resume_extract(text: str, reason: str) -> schemas.ResumeExtract:
+    found = [s for s in COMMON_SKILLS if s.lower() in text.lower()]
     if not found:
-        found = ["Communication", "Problem Solving"]  # safe default
-
+        found = ["Communication", "Problem Solving"]
+    logger.warning("Resume fallback used: %s", reason)
     return schemas.ResumeExtract(
         skills=sorted(list(dict.fromkeys(found))),
-        education=[],
-        projects=[],
-        experience=[],
         raw_summary=(text[:800] + "...") if len(text) > 800 else text,
+        extraction_method="fallback_heuristic",
+        warning=f"Gemini extraction unavailable: {reason}",
     )
+
+
+async def parse_resume(filename: str, content: bytes) -> schemas.ResumeExtract:
+    """Primary: Gemini structured extraction. Fallback: heuristic only on Gemini failure."""
+    text = extract_document_text(filename, content)
+    try:
+        return _gemini_resume_extract(filename, content, text)
+    except GeminiUnavailableError as e:
+        return _heuristic_resume_extract(text, str(e))
 
 
 async def fetch_github_profile(username: str) -> schemas.GitHubProfile:
@@ -60,8 +108,10 @@ async def fetch_github_profile(username: str) -> schemas.GitHubProfile:
     async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
         try:
             user_resp = await client.get(f"{base}/users/{username}")
+            if user_resp.status_code == 404:
+                return schemas.GitHubProfile(username=username, available=False, message="GitHub user not found")
             if user_resp.status_code != 200:
-                return schemas.GitHubProfile(username=username)
+                return schemas.GitHubProfile(username=username, available=False, message="GitHub API unavailable")
             user = user_resp.json()
             repos_resp = await client.get(f"{base}/users/{username}/repos?per_page=100&sort=updated")
             repos = repos_resp.json() if repos_resp.status_code == 200 else []
@@ -114,7 +164,7 @@ async def fetch_github_profile(username: str) -> schemas.GitHubProfile:
             )
         except Exception as e:
             logger.warning("GitHub fetch failed for %s: %s", username, e)
-            return schemas.GitHubProfile(username=username)
+            return schemas.GitHubProfile(username=username, available=False, message="Failed to fetch GitHub data")
 
 
 async def fetch_leetcode_profile(handle: str) -> schemas.LeetCodeProfile:

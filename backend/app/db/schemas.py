@@ -39,6 +39,8 @@ class ResumeExtract(BaseModel):
     projects: list[dict[str, Any]] = []
     experience: list[dict[str, Any]] = []
     raw_summary: str = ""
+    extraction_method: str = "gemini"
+    warning: str = ""
 
 
 class GitHubProfile(BaseModel):
@@ -51,6 +53,8 @@ class GitHubProfile(BaseModel):
     total_stars: int = 0
     commits_last_90_days: int = 0
     repos: list[dict[str, Any]] = []
+    available: bool = True
+    message: str = ""
 
 
 class LeetCodeProfile(BaseModel):

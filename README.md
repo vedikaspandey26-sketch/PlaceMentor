@@ -4,21 +4,28 @@
 
 PlaceMentor is an AI-powered campus placement and skill-gap mentor. It helps students understand where they stand against target companies, generates a focused 7-day preparation plan, and supports practice through mock interviews and an AI mentor.
 
-## Phase 1 status (completed in this iteration)
+## Status: Phase 2 complete (Profile Ingestion)
 
-Phase 1 delivers the foundation and the professional design system:
-
+### Phase 1 — Foundation + Design System
 - FastAPI backend scaffolded with health endpoint and DB/Chroma initialization
 - Next.js 14 (App Router) + TypeScript + Tailwind frontend scaffolded
 - Professional navy/white/muted-blue design system (tokens in `tailwind.config.ts` and `globals.css`)
 - Shared motion variants in `frontend/lib/motion.ts`
 - Reusable UI primitives: Navbar, FloatingLogos, StatCard, Skeleton, Toast, placeholders for phase components
 - Landing page with hero, feature section, how-it-works, CTA, and floating company logo background
-- Onboarding wizard UI (3 steps) with local state (API wiring in Phase 2)
 - Dashboard/Plan/Interview/Chat placeholder pages styled consistently
 - SQLAlchemy models for User, Company, SkillGap, Plan, Task, Verification, MockInterview, WeeklyReport
 - ChromaDB persistent collection setup
 - `.env.example` and initial README
+
+### Phase 2 — Profile Ingestion
+- `/onboarding` 3-step wizard wired to the backend APIs:
+  1. Drag-and-drop resume upload → `POST /api/profile/upload-resume` → displays Gemini-extracted skills, education, projects, experience, and summary
+  2. GitHub / LeetCode / Codeforces handle inputs with debounced live validation via `GET /api/profile/{github,leetcode,codeforces}/{handle}`
+  3. Name, target role, up to 3 target companies, and self-assessment sliders → `POST /api/profile/` persists the merged profile
+- Gemini structured resume extraction is the **primary path**: native PDF inline_data (or text for DOCX/TXT), `response_mime_type=application/json`, `response_schema`, and Pydantic validation (`ResumeExtract`). Heuristic extraction is now fallback-only on Gemini errors and is explicitly flagged via `extraction_method` + `warning`.
+- Guest JWT session endpoints (`POST /api/auth/guest`, `GET /api/auth/me`) let onboarding persist profiles before the Phase 7 login/signup UI.
+- Pytest service + API flow tests in `backend/tests/`, including Gemini primary-path verification on a real sample PDF (`scripts/make_sample_resume.py`).
 
 ## Design direction
 
@@ -36,7 +43,7 @@ Phase 1 delivers the foundation and the professional design system:
 - SQLAlchemy + SQLite (dev default)
 - ChromaDB (persistent local)
 - Pydantic v2
-- Gemini integration planned (Phase 2+)
+- Gemini 1.5 Pro (structured JSON resume extraction via `google-generativeai`)
 
 **Frontend**
 - Next.js 14 (App Router)
@@ -82,7 +89,7 @@ Phase 1 delivers the foundation and the professional design system:
 cp .env.example .env
 ```
 
-Fill in values as needed. The app runs without external API keys in Phase 1 (external integrations degrade gracefully).
+Fill in values as needed. **A real `GEMINI_API_KEY` (`AIza...`) is required for live Gemini resume extraction.** With a missing or placeholder key, `/api/profile/upload-resume` logs the error and falls back to heuristic extraction (clearly flagged in the response). GitHub, LeetCode, and Codeforces are public APIs and work without keys (with graceful fallback on failure).
 
 ### 2) Backend
 
@@ -108,19 +115,26 @@ npm run dev
 
 Frontend runs on `http://localhost:3000`.
 
-## API (Phase 1)
+## API
 
 - `GET /health` – service health
 - `POST /api/auth/signup` – create user (returns JWT)
 - `POST /api/auth/login` – login (returns JWT)
-- `POST /api/profile/upload-resume` – resume upload + basic extraction fallback
-- `GET /api/profile/github/{username}` – GitHub profile signals
-- `GET /api/profile/leetcode/{handle}` – LeetCode stats (GraphQL, graceful fallback)
-- `GET /api/profile/codeforces/{handle}` – Codeforces stats (graceful fallback)
-- `POST /api/profile/` – merge/save profile
+- `POST /api/auth/guest` – create a temporary guest session for onboarding (returns JWT)
+- `GET /api/auth/me` – current user from JWT
+- `POST /api/profile/upload-resume` – multipart resume upload; Gemini structured JSON extraction (primary) with flagged heuristic fallback
+- `GET /api/profile/github/{username}` – GitHub profile signals (repos, languages, stars, 90-day commits)
+- `GET /api/profile/leetcode/{handle}` – LeetCode stats via GraphQL (solved, difficulty split, topic tags, graceful fallback)
+- `GET /api/profile/codeforces/{handle}` – Codeforces rating + solved tags (graceful fallback)
+- `POST /api/profile/` – merge/save profile (resume, handles, fetched signals, self-assessment, target roles)
 - `GET /api/gap/{user_id}` – returns default/baseline gap until Phase 3 analysis is computed
 - `GET /api/plan/{user_id}` – returns plan when available (Phase 4)
 - `POST /api/plan/task/{task_id}/toggle` – toggle task completion
+
+### Running tests
+```bash
+cd backend && .venv/bin/pytest -q
+```
 
 ## Environment variables
 
@@ -129,20 +143,20 @@ See `.env.example` for the full list. Key variables:
 - `SECRET_KEY` – JWT signing secret
 - `DATABASE_URL` – SQLAlchemy DB URL (default SQLite)
 - `CHROMA_PERSIST_DIR` – Chroma persistence directory
-- `GEMINI_API_KEY` – required for Gemini-powered extraction/analysis (Phase 2+)
+- `GEMINI_API_KEY` – **required** for live Gemini structured resume extraction (must be a real `AIza...` key; placeholder values disable Gemini and trigger the flagged fallback)
 - `NEXT_PUBLIC_API_URL` – frontend API base URL
 
-## Notes & assumptions (Phase 1)
+## Notes & assumptions
 
-- Resume parsing uses a lightweight heuristic fallback when Gemini is not configured; Phase 2 will wire Gemini Vision extraction with structured JSON output.
+- Live Gemini extraction requires a real `GEMINI_API_KEY` in `.env`. The heuristic fallback is never used when Gemini is configured and succeeds; any fallback is logged and returned with `extraction_method: "fallback_heuristic"` plus a `warning`.
+- `scripts/make_sample_resume.py` generates a valid sample PDF for end-to-end and pytest verification.
 - `/api/gap/{user_id}` returns a baseline/default gap response when no computed gaps exist so the dashboard can render meaningful data early.
 - Company logo background uses local monochrome SVG wordmarks in `/frontend/public/logos/` for reliability and performance (no external hotlinking). They are subtle, distributed, and respect `prefers-reduced-motion`.
 - `AuroraBackdrop.tsx` is kept as a minimal, non-colorful backdrop component to satisfy structure without violating the professional theme.
-- Auth is scaffolded (JWT). Route protection and login/signup UI are completed in Phase 7.
+- Guest JWT sessions are used in onboarding until the Phase 7 login/signup UI and route protection are added.
 
 ## Next phases
 
-- **Phase 2**: Wire onboarding to APIs, Gemini resume extraction, profile merge persistence
 - **Phase 3**: Company seeding in Chroma, gap computation via Gemini, real SkillRadar dashboard
 - **Phase 4**: LangGraph planner, 7-day plan generation, verification/replan, plan UI
 - **Phase 5**: Mock interview agent and scoring UI

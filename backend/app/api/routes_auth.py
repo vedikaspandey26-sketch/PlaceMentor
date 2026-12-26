@@ -2,7 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.db.database import get_db
 from app.db import models, schemas
-from app.services.auth_service import create_user, authenticate_user, create_access_token
+from app.services.auth_service import (
+    create_user,
+    create_guest_user,
+    authenticate_user,
+    create_access_token,
+    get_current_user,
+)
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -24,3 +30,16 @@ def login(payload: schemas.UserLogin, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     token = create_access_token({"sub": str(user.id), "email": user.email})
     return schemas.Token(access_token=token)
+
+
+@router.post("/guest", response_model=schemas.Token)
+def guest(db: Session = Depends(get_db)):
+    """Create a temporary session for onboarding before full auth UI (Phase 7)."""
+    user = create_guest_user(db)
+    token = create_access_token({"sub": str(user.id), "email": user.email})
+    return schemas.Token(access_token=token)
+
+
+@router.get("/me", response_model=schemas.UserOut)
+def me(current_user: models.User = Depends(get_current_user)):
+    return current_user

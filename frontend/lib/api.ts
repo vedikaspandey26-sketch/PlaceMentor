@@ -1,5 +1,16 @@
 export const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+export function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("pm_token");
+}
+
+export function setToken(token: string): void {
+  if (typeof window !== "undefined") {
+    localStorage.setItem("pm_token", token);
+  }
+}
+
 type RequestOptions = RequestInit & { json?: unknown };
 
 export class ApiError extends Error {
