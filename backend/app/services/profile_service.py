@@ -342,6 +342,10 @@ def merge_profile(db: Session, payload: schemas.ProfileMerge) -> models.User | N
         merged["target_roles"] = payload.target_roles
     user.profile_data = merged
 
+    # Profile changed: clear stale gap analysis so it is recomputed against the new evidence.
+    db.query(models.SkillGap).filter(models.SkillGap.user_id == user.id).delete(synchronize_session=False)
+    db.query(models.GapAnalysis).filter(models.GapAnalysis.user_id == user.id).delete(synchronize_session=False)
+
     db.add(user)
     db.commit()
     db.refresh(user)

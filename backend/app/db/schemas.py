@@ -108,6 +108,8 @@ class CompanyOut(BaseModel):
     name: str
     role: str
     description: str
+    is_custom: bool = False
+    chunks_stored: int = 0
 
     class Config:
         from_attributes = True
@@ -120,11 +122,18 @@ class GapItem(BaseModel):
     reason: str
 
 
+class GapComputeRequest(BaseModel):
+    user_id: int
+    company_ids: list[int] = Field(default_factory=list)
+
+
 class GapResponse(BaseModel):
     user_id: int
     gaps: list[GapItem]
     overall_readiness: int = 0
     summary: str = ""
+    companies: list[str] = Field(default_factory=list)
+    method: str = "gemini"
 
 
 # --- Plan / Task ---

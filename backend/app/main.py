@@ -4,7 +4,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.db.database import Base, engine
 from app.db import models  # noqa: F401 - ensure models are registered
-from app.api import routes_auth, routes_profile, routes_plan, routes_interview, routes_report, routes_gap
+from app.api import (
+    routes_auth,
+    routes_profile,
+    routes_company,
+    routes_plan,
+    routes_interview,
+    routes_report,
+    routes_gap,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,6 +66,7 @@ def health():
 
 app.include_router(routes_auth.router)
 app.include_router(routes_profile.router)
+app.include_router(routes_company.router)
 app.include_router(routes_gap.router)
 app.include_router(routes_plan.router)
 app.include_router(routes_interview.router)

@@ -4,7 +4,7 @@
 
 PlaceMentor is an AI-powered campus placement and skill-gap mentor. It helps students understand where they stand against target companies, generates a focused 7-day preparation plan, and supports practice through mock interviews and an AI mentor.
 
-## Status: Phase 2 complete (Profile Ingestion)
+## Status: Phase 3 complete (Company Requirements + Skill Gap)
 
 ### Phase 1 — Foundation + Design System
 - FastAPI backend scaffolded with health endpoint and DB/Chroma initialization
@@ -26,6 +26,13 @@ PlaceMentor is an AI-powered campus placement and skill-gap mentor. It helps stu
 - Gemini structured resume extraction is the **primary path**: native PDF inline_data (or text for DOCX/TXT), `response_mime_type=application/json`, `response_schema`, and Pydantic validation (`ResumeExtract`). Heuristic extraction is now fallback-only on Gemini errors and is explicitly flagged via `extraction_method` + `warning`.
 - Guest JWT session endpoints (`POST /api/auth/guest`, `GET /api/auth/me`) let onboarding persist profiles before the Phase 7 login/signup UI.
 - Pytest service + API flow tests in `backend/tests/`, including Gemini primary-path verification on a real sample PDF (`scripts/make_sample_resume.py`).
+
+### Phase 3 — Company Requirements + Skill Gap
+- `scripts/seed_companies.py` idempotently seeds Amazon, Google, Microsoft, TCS, and Infosys with job descriptions, core skills, and interview patterns into SQL + ChromaDB (`placementor_companies`, 15 embedded chunks).
+- `POST /api/company/add-custom` chunks, embeds, and stores custom JDs in ChromaDB plus a SQL company row; `GET /api/companies` lists available companies with chunk counts.
+- `gap_service.compute_gap(user_id, company_ids)` semantically retrieves company requirements from ChromaDB, compares them to the saved profile via Gemini structured JSON (`response_mime_type=application/json`, `response_schema`, Pydantic validation), and persists `SkillGap` rows with severity `critical` / `moderate` / `strong` plus a `GapAnalysis` summary.
+- `GET /api/gap/{user_id}` computes and returns real gaps on demand when a profile and target companies exist (the Phase 1 baseline stub is gone); `POST /api/gap/compute` supports recomputation against selected companies.
+- `/dashboard` renders a custom Recharts `SkillRadar` (muted blue, animated entrance, tooltip, center readiness %), animated stat cards, severity indicators, the AI-generated gap explanation, and the company selection / custom-JD form.
 
 ## Design direction
 
@@ -50,7 +57,7 @@ PlaceMentor is an AI-powered campus placement and skill-gap mentor. It helps stu
 - TypeScript
 - Tailwind CSS
 - Framer Motion
-- Recharts (Phase 3)
+- Recharts
 - Lucide icons
 
 ## Repository structure
@@ -127,9 +134,20 @@ Frontend runs on `http://localhost:3000`.
 - `GET /api/profile/leetcode/{handle}` – LeetCode stats via GraphQL (solved, difficulty split, topic tags, graceful fallback)
 - `GET /api/profile/codeforces/{handle}` – Codeforces rating + solved tags (graceful fallback)
 - `POST /api/profile/` – merge/save profile (resume, handles, fetched signals, self-assessment, target roles)
-- `GET /api/gap/{user_id}` – returns default/baseline gap until Phase 3 analysis is computed
+- `GET /api/companies` – list seeded and custom companies with Chroma chunk counts
+- `POST /api/company/add-custom` – chunk, embed, and store a custom job description in ChromaDB + SQL
+- `GET /api/gap/{user_id}` – real computed skill gaps, readiness %, and AI explanation (computed on demand when a profile exists)
+- `POST /api/gap/compute` – recompute gaps for selected company IDs
 - `GET /api/plan/{user_id}` – returns plan when available (Phase 4)
 - `POST /api/plan/task/{task_id}/toggle` – toggle task completion
+
+### 4) Seed company knowledge base
+
+```bash
+cd backend && source .venv/bin/activate && python ../scripts/seed_companies.py
+```
+
+Seeds Amazon, Google, Microsoft, TCS, and Infosys into SQL + ChromaDB (idempotent).
 
 ### Running tests
 ```bash
@@ -151,14 +169,13 @@ See `.env.example` for the full list. Key variables:
 
 - Live Gemini extraction requires a real `GEMINI_API_KEY` in `.env`. The heuristic fallback is never used when Gemini is configured and succeeds; any fallback is logged and returned with `extraction_method: "fallback_heuristic"` plus a `warning`.
 - `scripts/make_sample_resume.py` generates a valid sample PDF for end-to-end and pytest verification.
-- `/api/gap/{user_id}` returns a baseline/default gap response when no computed gaps exist so the dashboard can render meaningful data early.
+- `/api/gap/{user_id}` computes real Gemini gaps on demand when a profile plus target companies exist; users with no profile receive an empty gap list and an onboarding prompt (no baseline stub).
 - Company logo background uses local monochrome SVG wordmarks in `/frontend/public/logos/` for reliability and performance (no external hotlinking). They are subtle, distributed, and respect `prefers-reduced-motion`.
 - `AuroraBackdrop.tsx` is kept as a minimal, non-colorful backdrop component to satisfy structure without violating the professional theme.
 - Guest JWT sessions are used in onboarding until the Phase 7 login/signup UI and route protection are added.
 
 ## Next phases
 
-- **Phase 3**: Company seeding in Chroma, gap computation via Gemini, real SkillRadar dashboard
 - **Phase 4**: LangGraph planner, 7-day plan generation, verification/replan, plan UI
 - **Phase 5**: Mock interview agent and scoring UI
 - **Phase 6**: Weekly report, AI chat mentor, integrations

@@ -53,6 +53,17 @@ class SkillGap(Base):
     company = relationship("Company")
 
 
+class GapAnalysis(Base):
+    __tablename__ = "gap_analyses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    company_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    method: Mapped[str] = mapped_column(String(50), default="gemini")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
 class Plan(Base):
     __tablename__ = "plans"
 
