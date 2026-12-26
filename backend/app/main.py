@@ -72,6 +72,7 @@ app.include_router(routes_plan.router)
 app.include_router(routes_plan.quiz_router)
 app.include_router(routes_interview.router)
 app.include_router(routes_report.router)
+app.include_router(routes_report.chat_router)
 
 
 if __name__ == "__main__":

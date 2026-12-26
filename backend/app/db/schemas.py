@@ -297,3 +297,23 @@ class ChatMessage(BaseModel):
     user_id: int
     message: str
     history: list[dict[str, str]] = Field(default_factory=list)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    suggested_actions: list[str] = Field(default_factory=list)
+    resources: list[dict[str, Any]] = Field(default_factory=list)
+    replanned: bool = False
+    method: str = "gemini"
+
+
+class ReportGenerateRequest(BaseModel):
+    user_id: int
+
+
+class EmailPreviewOut(BaseModel):
+    to: str
+    subject: str
+    body: str
+    gmail_configured: bool
+    mode: str

@@ -154,3 +154,4 @@ def test_mock_interview_start_answer_end_lifecycle(client, ephemeral_chroma):
         hist = api_client.get(f"/api/interview/{user.id}")
         assert hist.status_code == 200
         assert len(hist.json()) == 1
+
