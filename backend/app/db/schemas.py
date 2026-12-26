@@ -92,6 +92,7 @@ class ProfileMerge(BaseModel):
     codeforces: Optional[CodeforcesProfile] = None
     self_assessment: dict[str, int] = Field(default_factory=dict)
     target_roles: list[str] = Field(default_factory=list)
+    target_companies: list[str] = Field(default_factory=list)
 
 
 # --- Company / Gap ---
@@ -136,7 +137,14 @@ class GapResponse(BaseModel):
     method: str = "gemini"
 
 
-# --- Plan / Task ---
+# --- Plan / Task / Quiz ---
+class QuizQuestionPublic(BaseModel):
+    id: str
+    skill: str
+    question: str
+    options: list[str]
+
+
 class TaskOut(BaseModel):
     id: int
     day: int
@@ -159,9 +167,73 @@ class PlanOut(BaseModel):
     status: str
     summary: str
     tasks: list[TaskOut] = []
+    completion_pct: float = 0.0
+    tasks_completed: int = 0
+    tasks_total: int = 0
+    quiz_avg: Optional[float] = None
+    quiz_attempts: int = 0
+    replan_reason: str = ""
+    method: str = "gemini"
+    quiz: list[QuizQuestionPublic] = []
 
     class Config:
         from_attributes = True
+
+
+class PlanGenerateRequest(BaseModel):
+    user_id: int
+
+
+class PlanVerifyRequest(BaseModel):
+    user_id: int
+    plan_id: Optional[int] = None
+
+
+class PlanVerifyResponse(BaseModel):
+    plan: PlanOut
+    completion_pct: float
+    quiz_avg: Optional[float] = None
+    needs_replan: bool
+    replanned: bool
+    replan_reason: str = ""
+    verification_id: int
+
+
+class QuizAnswerItem(BaseModel):
+    question_id: str
+    selected_index: int = Field(ge=0, le=10)
+
+
+class QuizSubmitRequest(BaseModel):
+    user_id: int
+    plan_id: Optional[int] = None
+    answers: list[QuizAnswerItem] = Field(default_factory=list)
+    score: Optional[float] = Field(default=None, ge=0, le=100)
+    topic: str = "Placement readiness"
+    auto_replan: bool = False
+
+
+class QuizQuestionFeedback(BaseModel):
+    question_id: str
+    skill: str
+    selected_index: int
+    correct_index: int
+    is_correct: bool
+    explanation: str
+
+
+class QuizSubmitResponse(BaseModel):
+    verification_id: int
+    plan_id: Optional[int] = None
+    score: float
+    correct_count: int
+    total_questions: int
+    quiz_avg: float
+    completion_pct: float
+    replan_recommended: bool
+    replan_reason: str = ""
+    feedback: list[QuizQuestionFeedback] = []
+    replanned_plan: Optional[PlanOut] = None
 
 
 class TaskToggle(BaseModel):

@@ -340,6 +340,8 @@ def merge_profile(db: Session, payload: schemas.ProfileMerge) -> models.User | N
         merged["self_assessment"] = payload.self_assessment
     if payload.target_roles:
         merged["target_roles"] = payload.target_roles
+    if payload.target_companies:
+        merged["target_companies"] = payload.target_companies
     user.profile_data = merged
 
     # Profile changed: clear stale gap analysis so it is recomputed against the new evidence.

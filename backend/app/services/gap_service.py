@@ -71,11 +71,29 @@ def _severity_for(proficiency: int) -> Severity:
     return "strong"
 
 
+def _target_company_names(profile: dict[str, Any]) -> list[str]:
+    names: list[str] = []
+    seen: set[str] = set()
+    for key in ("target_companies", "target_roles"):
+        raw = profile.get(key) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        for item in raw:
+            val = str(item).strip()
+            low = val.lower()
+            if val and low not in seen:
+                seen.add(low)
+                names.append(val)
+    return names
+
+
 def _profile_evidence(user: models.User) -> str:
     profile = user.profile_data or {}
     lines: list[str] = [f"Candidate: {user.name or 'Unnamed candidate'}"]
     if profile.get("target_roles"):
-        lines.append(f"Target roles / companies: {', '.join(map(str, profile['target_roles']))}")
+        lines.append(f"Target roles: {', '.join(map(str, profile['target_roles']))}")
+    if profile.get("target_companies"):
+        lines.append(f"Target companies: {', '.join(map(str, profile['target_companies']))}")
 
     resume = profile.get("resume") or {}
     if resume.get("raw_summary"):
@@ -91,7 +109,7 @@ def _profile_evidence(user: models.User) -> str:
 
     assessment = profile.get("self_assessment") or {}
     if assessment:
-        lines.append("Self-assessment (0-100): " + ", ".join(f"{k}={v}" for k, v in assessment.items()))
+        lines.append("Self-assessment (0-10): " + ", ".join(f"{k}={v}" for k, v in assessment.items()))
 
     github = profile.get("github") or {}
     if github.get("available"):
@@ -253,7 +271,7 @@ def compute_gap(
     companies = company_service.resolve_companies(
         db,
         company_ids=company_ids,
-        company_names=profile.get("target_roles"),
+        company_names=_target_company_names(profile),
     )
     if not companies:
         if company_ids:
@@ -323,6 +341,10 @@ def get_gap_for_user(db: Session, user_id: int) -> schemas.GapResponse | None:
         return _build_response(db, user_id)
 
     profile = user.profile_data or {}
-    if profile.get("resume") or profile.get("self_assessment"):
+    has_profile_signals = any(
+        profile.get(k)
+        for k in ("resume", "self_assessment", "target_companies", "target_roles", "github", "leetcode", "codeforces")
+    )
+    if has_profile_signals:
         return compute_gap(db, user_id)
     return _build_response(db, user_id)

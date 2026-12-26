@@ -69,6 +69,7 @@ app.include_router(routes_profile.router)
 app.include_router(routes_company.router)
 app.include_router(routes_gap.router)
 app.include_router(routes_plan.router)
+app.include_router(routes_plan.quiz_router)
 app.include_router(routes_interview.router)
 app.include_router(routes_report.router)
 

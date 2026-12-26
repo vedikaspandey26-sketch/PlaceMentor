@@ -170,3 +170,65 @@ def test_no_baseline_stub_for_user_without_profile(client, ephemeral_chroma):
     assert data["gaps"] == []
     assert data["overall_readiness"] == 0
     assert "Initial baseline estimate" not in data["summary"]
+
+
+def test_profile_target_companies_triggers_gap_computation(client, ephemeral_chroma):
+    api_client, db = client
+    company_service.seed_default_companies(db)
+
+    guest_resp = api_client.post("/api/auth/guest")
+    assert guest_resp.status_code == 200
+    token = guest_resp.json()["access_token"]
+    me_resp = api_client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me_resp.status_code == 200
+    user_id = me_resp.json()["id"]
+
+    save_resp = api_client.post(
+        "/api/profile/",
+        json={
+            "user_id": user_id,
+            "name": "Priya Verma",
+            "self_assessment": {"dsa": 60, "systemDesign": 35, "csFundamentals": 55, "communication": 72},
+            "target_companies": ["Amazon", "Google", "Microsoft"],
+        },
+    )
+    assert save_resp.status_code == 200, save_resp.text
+
+    saved_user = db.query(models.User).filter(models.User.id == user_id).first()
+    assert saved_user.profile_data["target_companies"] == ["Amazon", "Google", "Microsoft"]
+
+    gemini_payload = {
+        "gaps": [
+            {"skill": "System Design", "proficiency": 35, "severity": "critical", "reason": "Self-assessment 35 against Amazon/Google bar."},
+            {"skill": "Data Structures & Algorithms", "proficiency": 60, "severity": "moderate", "reason": "Self-assessment 60; needs harder DP/graph reps."},
+            {"skill": "CS Fundamentals", "proficiency": 55, "severity": "moderate", "reason": "Needs OS and DBMS review."},
+            {"skill": "Behavioral & Leadership", "proficiency": 72, "severity": "moderate", "reason": "Prepare STAR stories."},
+        ],
+        "summary": "System Design is the highest-impact gap for Amazon, Google, and Microsoft, followed by DSA and CS fundamentals.",
+    }
+
+    class FakeModel:
+        def __init__(self, model_name, **kwargs):
+            pass
+
+        def generate_content(self, contents, generation_config):
+            prompt = contents[0]
+            assert "Amazon" in prompt and "Google" in prompt and "Microsoft" in prompt
+            return type("Resp", (), {"text": json.dumps(gemini_payload)})()
+
+    with patch("google.generativeai.configure"), \
+         patch("app.services.llm_service.is_gemini_configured", return_value=True), \
+         patch("app.services.llm_service.get_settings") as mock_settings, \
+         patch("google.generativeai.list_models", return_value=[]), \
+         patch("google.generativeai.GenerativeModel", FakeModel):
+        mock_settings.return_value.gemini_api_key = "AIzaFakeKeyForUnitTest"
+        mock_settings.return_value.gemini_model = "gemini-1.5-pro"
+        gap_resp = api_client.get(f"/api/gap/{user_id}")
+
+    assert gap_resp.status_code == 200, gap_resp.text
+    data = gap_resp.json()
+    assert len(data["gaps"]) == 4
+    assert data["overall_readiness"] > 0
+    assert set(data["companies"]) == {"Amazon", "Google", "Microsoft"}
+    assert "Complete onboarding" not in data["summary"]
+    assert "System Design" in data["summary"]

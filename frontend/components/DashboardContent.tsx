@@ -196,15 +196,21 @@ export default function DashboardContent() {
           </p>
         </div>
         {gap?.gaps.length ? (
-          <button
-            type="button"
-            onClick={() => void recompute()}
-            disabled={recomputing || selectedIds.length === 0}
-            className="btn-secondary disabled:opacity-60"
-          >
-            <RefreshCw size={15} className={recomputing ? "animate-spin" : ""} />
-            {recomputing ? "Analyzing…" : "Recompute analysis"}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link href="/plan" className="btn-primary">
+              My 7-day plan
+              <ArrowRight size={15} />
+            </Link>
+            <button
+              type="button"
+              onClick={() => void recompute()}
+              disabled={recomputing || selectedIds.length === 0}
+              className="btn-secondary disabled:opacity-60"
+            >
+              <RefreshCw size={15} className={recomputing ? "animate-spin" : ""} />
+              {recomputing ? "Analyzing…" : "Recompute analysis"}
+            </button>
+          </div>
         ) : null}
       </div>
 

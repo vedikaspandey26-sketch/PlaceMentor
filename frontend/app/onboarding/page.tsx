@@ -283,6 +283,7 @@ export default function OnboardingPage() {
         codeforces: codeforces.data || undefined,
         self_assessment: skills,
         target_roles: [form.role, ...form.companies],
+        target_companies: form.companies,
       });
       notify("success", "Profile saved. Opening your dashboard...");
       setTimeout(() => router.push("/dashboard"), 800);
