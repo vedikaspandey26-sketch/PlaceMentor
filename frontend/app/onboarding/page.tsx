@@ -217,7 +217,7 @@ export default function OnboardingPage() {
                           onChange={(e) =>
                             setSkills({ ...skills, [item.key]: Number(e.target.value) })
                           }
-                          className="w-full accent-[#477DBB]"
+                          className="range-input w-full"
                           aria-label={item.label}
                         />
                       </div>

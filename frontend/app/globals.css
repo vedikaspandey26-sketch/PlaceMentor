@@ -149,6 +149,9 @@ button {
   .badge {
     @apply inline-flex items-center rounded-pill border px-2.5 py-1 text-xs font-medium;
   }
+  .range-input {
+    accent-color: var(--accent-primary);
+  }
 }
 
 /* Skeleton shimmer */
