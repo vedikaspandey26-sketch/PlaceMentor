@@ -75,6 +75,7 @@ def test_onboarding_api_flow_with_gemini_primary_path(client):
     with patch("google.generativeai.configure"), \
          patch("app.services.llm_service.is_gemini_configured", return_value=True), \
          patch("app.services.llm_service.get_settings") as mock_settings, \
+         patch("google.generativeai.list_models", return_value=[]), \
          patch("google.generativeai.GenerativeModel", FakeModel):
         mock_settings.return_value.gemini_api_key = "AIzaFakeKeyForUnitTest"
         mock_settings.return_value.gemini_model = "gemini-1.5-pro"

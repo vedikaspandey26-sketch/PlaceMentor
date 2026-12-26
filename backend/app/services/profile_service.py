@@ -8,13 +8,42 @@ from app.services.llm_service import GeminiUnavailableError, generate_structured
 
 logger = logging.getLogger(__name__)
 
+EDUCATION_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "degree": {"type": "STRING"},
+        "institution": {"type": "STRING"},
+        "year": {"type": "STRING"},
+        "score": {"type": "STRING"},
+    },
+}
+
+PROJECT_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "name": {"type": "STRING"},
+        "description": {"type": "STRING"},
+        "technologies": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+}
+
+EXPERIENCE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "role": {"type": "STRING"},
+        "company": {"type": "STRING"},
+        "duration": {"type": "STRING"},
+        "details": {"type": "STRING"},
+    },
+}
+
 RESUME_JSON_SCHEMA: dict[str, Any] = {
     "type": "OBJECT",
     "properties": {
         "skills": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "education": {"type": "ARRAY", "items": {"type": "OBJECT"}},
-        "projects": {"type": "ARRAY", "items": {"type": "OBJECT"}},
-        "experience": {"type": "ARRAY", "items": {"type": "OBJECT"}},
+        "education": {"type": "ARRAY", "items": EDUCATION_SCHEMA},
+        "projects": {"type": "ARRAY", "items": PROJECT_SCHEMA},
+        "experience": {"type": "ARRAY", "items": EXPERIENCE_SCHEMA},
         "raw_summary": {"type": "STRING"},
     },
     "required": ["skills", "education", "projects", "experience", "raw_summary"],
@@ -22,9 +51,12 @@ RESUME_JSON_SCHEMA: dict[str, Any] = {
 
 RESUME_PROMPT = (
     "Analyze this resume and extract structured information for a campus placement profile. "
-    "Return a concise list of concrete technical and soft skills (no duplicates), education entries "
-    "with degree/institution/year, projects with name/description/technologies, and experience entries "
-    "with role/company/duration. raw_summary should be a 2-3 sentence professional summary of the candidate. "
+    "Populate every field with concrete details found in the resume; never use empty objects or ellipses. "
+    "skills: concise list of technical and soft skills (no duplicates). "
+    "education: degree, institution, year, and score/CGPA. "
+    "projects: name, short description, and technologies. "
+    "experience: role, company, duration, and key details/impact. "
+    "raw_summary: a 2-3 sentence professional summary of the candidate. "
     "Only report information supported by the resume."
 )
 

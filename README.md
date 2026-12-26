@@ -89,7 +89,7 @@ PlaceMentor is an AI-powered campus placement and skill-gap mentor. It helps stu
 cp .env.example .env
 ```
 
-Fill in values as needed. **A real `GEMINI_API_KEY` (`AIza...`) is required for live Gemini resume extraction.** With a missing or placeholder key, `/api/profile/upload-resume` logs the error and falls back to heuristic extraction (clearly flagged in the response). GitHub, LeetCode, and Codeforces are public APIs and work without keys (with graceful fallback on failure).
+Fill in values as needed. `.env` is loaded from the repository root (one level above `backend/`). **A real `GEMINI_API_KEY` is required for live Gemini resume extraction.** If `GEMINI_MODEL` (default `gemini-1.5-pro` per PRD) is unavailable for your key, the service logs a warning and automatically selects a supported `generateContent`-capable Gemini model. With a missing or placeholder key, `/api/profile/upload-resume` logs the error and falls back to heuristic extraction (clearly flagged in the response). GitHub, LeetCode, and Codeforces are public APIs and work without keys (with graceful fallback on failure).
 
 ### 2) Backend
 
@@ -143,7 +143,8 @@ See `.env.example` for the full list. Key variables:
 - `SECRET_KEY` – JWT signing secret
 - `DATABASE_URL` – SQLAlchemy DB URL (default SQLite)
 - `CHROMA_PERSIST_DIR` – Chroma persistence directory
-- `GEMINI_API_KEY` – **required** for live Gemini structured resume extraction (must be a real `AIza...` key; placeholder values disable Gemini and trigger the flagged fallback)
+- `GEMINI_API_KEY` – **required** for live Gemini structured resume extraction (placeholder values disable Gemini and trigger the flagged fallback)
+- `GEMINI_MODEL` – requested Gemini model (`gemini-1.5-pro` default); auto-selects an available supported model if the requested one is unavailable for the key
 - `NEXT_PUBLIC_API_URL` – frontend API base URL
 
 ## Notes & assumptions
